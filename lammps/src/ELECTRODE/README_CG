@@ -1,0 +1,102 @@
+Constant-potential CG solver extensions for fix electrode/conp
+==============================================================
+
+This file documents the CG-solver features that are local to this source
+tree (on top of the stock LAMMPS 29Aug2024 ELECTRODE package).  Everything
+below lives in fix_electrode_conp.{h,cpp}; the rest of the package is
+unchanged.
+
+The solver solves A q = -b, where A is the elastance operator applied by
+ElectrodeVector (short-range pair kernel + self term + pppm/electrode
+kspace + boundary corrections) and b is the gathered electrolyte potential
+minus the target electrode potential.  The CG works on the projected
+residual so that the symm / qtotal constraint stays consistent.
+
+Input keywords
+--------------
+
+  algo cg <threshold>          CG without storing the elastance matrix
+
+  extrap_max <n>               polynomial extrapolation of the initial
+                               charge, n = 0..4 (default 0 = start from
+                               zero charges).  The order actually used is
+                               min(n, number of stored histories), so a
+                               constant predictor is order 1 and the
+                               history holds up to 4 previous solves.
+
+  defl_keep <n>                Lanczos deflation: build 2*n Krylov vectors
+                               and keep n Ritz vectors (0 = off)
+  defl_use <m>                 use m <= n of those Ritz vectors as the
+                               coarse space (requires algo cg)
+
+  minres <yes|no>              enable the Lanczos/MINRES residual-minimizing
+                               initial update (default yes)
+
+  bjacobi <n>                  block-Jacobi preconditioner with n electrode
+                               atoms per block, 2 <= n <= 64
+                               (alias: block_jacobi)
+  bjacobi_grid <nx> <ny> <nz>  manual block grid; default is nx x ny cells
+                               chosen from the number of blocks and the box
+                               aspect ratio, nz = 1
+
+  constraint_file <file>       per-group target potentials from file
+                               (CONP/GCD mode, linearly interpolated in
+                               time); see read_constraint_file()
+
+  symm <yes|no>, qtotal <v>    stock charge-neutrality constraints
+
+Deflation
+---------
+
+defl_keep > 0 builds a Lanczos basis from the initial residual (2*defl_keep
+steps) and, with minres yes, applies the residual-minimizing (MINRES)
+update to the initial charges.  The largest defl_keep Ritz vectors are kept
+and the first defl_use of them form the coarse space U.  The coarse space
+enters the preconditioner, not the initial guess:
+
+    z = M^-1 r + U (U^T A U)^-1 U^T r
+
+The in-loop A-conjugate deflation projections of the stock implementation
+are not used anymore.
+
+Block Jacobi
+------------
+
+bjacobi builds one block-diagonal preconditioner per coupled electrode
+group.  Within every group the atoms are sorted by
+a cxy-style grid (cell index (iz, iy, ix) then atom tag) and consecutive
+groups of n atoms form one block.  Each block is filled with the diagonal
+block of the short-range elastance matrix:
+
+    E_ij = erfc(g_ewald r_ij) / r_ij - erfc(eta_ij r_ij) / r_ij
+    E_ii = sqrt(2)/sqrt(pi) eta_i - 2/sqrt(pi) g_ewald   (+ TF term)
+
+and factorized with a Cholesky decomposition that is regularized with a
+Gershgorin-type shift and falls back to a diagonal scaling if needed.
+The factors are applied as M^-1 to every CG residual.  The long-range
+(kspace) part is not included in the blocks -- it is handled by the CG
+iteration and, when enabled, by the deflation coarse space.
+
+When bjacobi is off, the base of the preconditioner is the identity, so
+defl_use > 0 alone still works (one-level coarse-space preconditioner).
+
+Example
+-------
+
+    fix electrode NEGATIVE electrode/conp 0.0 1.979 &
+        couple POSITIVE 0.0 &
+        algo cg 1.0e-5 symm on &
+        extrap_max 4 defl_use 3 defl_keep 5 &
+        bjacobi 8
+
+A trimmed rerun test case (GROMACS FCPM trajectory, 41,480 atoms, steps
+10-20) is provided in examples/porous at the top of this repository.
+
+Notes
+-----
+
+- extrapolation and deflation require algo cg; bjacobi requires algo cg or
+  mat_cg (it is rejected with algo mat_inv).
+- A 1e-8 V threshold is below the double-precision floor of plain CG at
+  ~17,000 electrode atoms; use a reachable threshold (e.g. 1e-5) or an
+  iteration cap in external tooling.

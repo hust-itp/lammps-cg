@@ -1,0 +1,47 @@
+# LAMMPS ELECTRODE rerun example: YP80 porous carbon + EMIM-BF4
+#
+# Replays a slice of a GROMACS constant-potential (FCPM) trajectory through
+# fix electrode/conp.  The trajectory supplies the coordinates; the
+# constant-potential solve only needs the electrode charges and the Coulomb
+# operator, so the data file carries no force-field parameters and no bonded
+# topology.
+#
+# Run:  build/lmp -in in.rerun
+
+units           real
+boundary        p p p
+atom_style      full
+if "$(extract_setting(world_size) % 2) == 0" then "processors * * 2"
+
+neighbor        2.0 bin
+neigh_modify    every 1 delay 0 check yes
+
+pair_style      coul/long 12.0
+kspace_style    pppm/electrode 1.0e-5
+kspace_modify   order 4
+
+read_data       system.data
+pair_coeff      * *
+
+group           NEGATIVE id 1:8736
+group           POSITIVE id 8737:17472
+group           CAT      type 2 3 4
+group           ANI      type 5
+
+# Constant-potential solver.  eta = 1.979 A^-1 (19.79 nm^-1).
+# Remove "extrap_max ... bjacobi 8" for the stock CG path.
+fix             electrode NEGATIVE electrode/conp 0.0 1.979 &
+                couple POSITIVE 0.0 &
+                algo cg 1.0e-5 symm on &
+                extrap_max 2 defl_use 3 defl_keep 5 &
+                bjacobi 8
+
+compute         q_atom all property/atom q
+compute         q_neg  NEGATIVE reduce sum c_q_atom
+compute         q_pos  POSITIVE reduce sum c_q_atom
+
+timestep        2.0
+thermo          1
+thermo_style    custom step temp epair etotal c_q_neg c_q_pos
+
+rerun           traj.lammpstrj dump x y z box yes

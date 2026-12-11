@@ -1,0 +1,31 @@
+LAMMPS ELECTRODE rerun example: YP80 porous carbon + EMIM-BF4
+=================================================================
+
+Reruns a 10-step trajectory through fix electrode/conp.  The coordinates
+are taken verbatim from the trajectory, so the constant-potential solve can
+be compared without trajectory drift.
+
+Contents
+--------
+system.data     41,480 atoms (17,472 carbon + 24,008 electrolyte): masses,
+                atom types and charges only -- no force-field parameters and
+                no bonded topology
+traj.lammpstrj  10-step trajectory, 11 snapshots (steps 10-20),
+                LAMMPS real units (Angstrom)
+in.rerun        rerun deck: Coulomb-only pair style, pppm/electrode,
+                eta = 1.979 A^-1, algo cg 1.0e-5, symm on,
+                extrap_max 2, defl_use 3 / defl_keep 5, bjacobi 8
+
+Run
+---
+    ../../lammps/build/lmp -in in.rerun     # from this directory
+
+Notes
+-----
+- Coordinates come from the trajectory; the constant-potential solve only
+  needs the charges and the Coulomb operator, so no force field is set up.
+  "pair_coeff * *" is the empty coefficient placeholder required by the
+  coul/long pair style.
+- The 1.0e-5 V CG threshold is reachable on this system; 1.0e-8 is below
+  the double-precision floor of the plain CG solver at 17,472 electrode
+  atoms.

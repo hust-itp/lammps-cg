@@ -1,0 +1,59 @@
+# Build directories
+build/
+Build/
+*.o
+*.obj
+*.lo
+*.la
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+*.mod
+
+# CMake generated
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+Makefile
+install_manifest.txt
+
+# Editor backups and temp files
+*~
+*.swp
+*.swo
+*.orig
+*.bak
+*.rej
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.eggs/
+*.egg-info/
+dist/
+build/
+*.whl
+
+# IDE
+.idea/
+.vscode/
+*.sublime-*
+
+# Documentation build
+doc/html/
+doc/latex/
+doc/xml/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# LAMMPS executables
+lmp_*
+lmp
+msi2lmp
+liblammps.*
